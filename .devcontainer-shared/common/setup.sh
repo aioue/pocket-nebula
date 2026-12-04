@@ -407,14 +407,13 @@ if [[ -n "${SSH_ALIASES:-}" ]]; then
 fi
 
 # ---------------------------------------------------------------------------
-# Ansible and related tools via uv
+# PyONE in the baked Ansible venv
 # ---------------------------------------------------------------------------
-# uv replaces pip/pipx here purely for speed - it resolves and installs an order
-# of magnitude faster, and this section dominates container-create time. It is
-# provided by the base image, which also sets UV_TOOL_BIN_DIR to the same
-# /usr/local/py-utils/bin that the devcontainer python feature uses for pipx, so
-# tools land where PATH already looks and the shared "ruff.path" setting stays
-# correct.
+# ansible, ansible-lint, passlib, pytest, ruff and pilfer are baked into
+# pocket-nebula-base at image build time by common/install-static-toolchain.sh,
+# which cuts them from every container create. Only pyone is installed here
+# because its version tracks the live OpenNebula server (the opennebula-cli gem
+# below is the other server-matched piece).
 #
 # Ansible and ansible-lint share ONE virtual environment. Installed separately
 # (as they were under pipx) each one resolves and builds its own copy of
@@ -422,43 +421,45 @@ fi
 # removes a whole duplicate resolution. pyone, passlib and pytest join the same
 # venv because they are all things Ansible content needs at runtime; pytest in
 # particular has to live there so collection unit tests can import ansible.*.
+# pilfer shares the venv too (not uv tool install) so it does not resolve a
+# second copy of ansible-core.
 #
-# TODO(speed): the parts of this that do not depend on the server version -
-# ansible, ansible-lint, passlib, pytest, pilfer, ruff - could be baked into the
-# base image as cached layers, cutting them from every container create to zero.
-# pilfer shares the Ansible venv (not uv tool install) so it does not resolve a
-# second copy of ansible-core on every container create.
-# Only pyone and the opennebula-cli gem are genuinely server-version-dependent.
-# Deferred because it means an image tag bump to update Ansible, rather than a
-# plain rebuild.
-#
-# TODO(speed): the gem install, this venv build and the galaxy collection install
-# are mutually independent and all network-bound. Backgrounding them with a
-# single `wait` would overlap the three. Deferred: it makes a failure in any one
-# of them harder to attribute in the setup log.
+# TODO(speed): the gem install, the pyone install and the galaxy collection
+# install are mutually independent and all network-bound. Backgrounding them
+# with a single `wait` would overlap the three. Deferred: it makes a failure in
+# any one of them harder to attribute in the setup log.
 
 ANSIBLE_VENV="/usr/local/ansible-venv"
-
-# Build the venv on the SYSTEM interpreter, explicitly. Left to its own devices
-# uv will happily download and use a managed CPython, which silently gives
-# Ansible a different Python from the /usr/bin/python3 that the shared
-# "ansible.python.interpreterPath" and "python.defaultInterpreterPath" settings
-# pin - so modules would resolve in the editor but not at runtime, or vice versa.
-# --python-preference only-system makes that failure mode impossible.
 SYSTEM_PYTHON="/usr/bin/python3"
+UV_BIN_DIR="${UV_TOOL_BIN_DIR:-/usr/local/py-utils/bin}"
+
+# A base image built before the bake layer has no venv. Build the same toolchain
+# now (the slow path this layer exists to avoid) rather than failing, so a repo
+# whose vendored common/ is newer than its base image still comes up.
+# Remove once every consumer's :v1 base image includes the bake layer.
+if [[ ! -x "${ANSIBLE_VENV}/bin/ansible" ]]; then
+    echo "⚠️  Static toolchain not baked in base image; installing at container create (slow path)..."
+    echo "   Rebuild without cache to pull a newer ghcr.io/aioue/pocket-nebula-base:v1."
+    "${COMMON_DIR}/install-static-toolchain.sh"
+fi
+# The new image puts UV_BIN_DIR on PATH with Dockerfile ENV. An older image only
+# had it there via the python feature, so make sure the rest of this script can
+# find ansible-galaxy either way.
+case ":${PATH}:" in
+    *":${UV_BIN_DIR}:"*) ;;
+    *) export PATH="${UV_BIN_DIR}:${PATH}" ;;
+esac
+
+# The venv is built on the SYSTEM interpreter, explicitly (see
+# install-static-toolchain.sh), so Ansible and the editor settings agree on
+# /usr/bin/python3.
 if [[ ! -x "$SYSTEM_PYTHON" ]]; then
-    echo "❌ $SYSTEM_PYTHON not found. The devcontainer python feature should provide it."
-    echo "   Check the 'ghcr.io/devcontainers/features/python' entry in devcontainer.json."
+    echo "❌ $SYSTEM_PYTHON not found. The pocket-nebula-base image should provide it." >&2
     exit 1
 fi
 
 echo ""
-echo "📦 Creating shared Ansible environment with uv (python: $("$SYSTEM_PYTHON" -V))..."
-sudo mkdir -p "$ANSIBLE_VENV"
-sudo chown -R "$(id -u):$(id -g)" "$ANSIBLE_VENV"
-uv venv --python "$SYSTEM_PYTHON" --python-preference only-system "$ANSIBLE_VENV"
-
-echo "🔌 Installing Ansible extensions and dependencies..."
+echo "📦 Using baked Ansible environment (${ANSIBLE_VENV}, $("$SYSTEM_PYTHON" -V))..."
 
 # Detect compatible PyONE version before installation
 echo "🔍 Auto-detecting compatible PyONE version..."
@@ -479,36 +480,9 @@ else
     exit 1
 fi
 
-# One resolution, one venv, everything Ansible-side in it.
-echo "💎 Installing ansible, ansible-lint, pyone${PYONE_VERSION_SPEC}, passlib, pytest, pilfer..."
+echo "💎 Installing pyone${PYONE_VERSION_SPEC} into the shared Ansible venv..."
 uv pip install --python "${ANSIBLE_VENV}/bin/python" --python-preference only-system \
-    ansible \
-    ansible-lint \
-    "pyone${PYONE_VERSION_SPEC}" \
-    passlib \
-    pytest \
-    pilfer
-
-# uv installs into the venv but does not put its console scripts on PATH the way
-# `pipx install` did. Symlink them into UV_TOOL_BIN_DIR so ansible, ansible-lint,
-# ansible-playbook and friends stay available exactly as before.
-UV_BIN_DIR="${UV_TOOL_BIN_DIR:-/usr/local/py-utils/bin}"
-sudo mkdir -p "$UV_BIN_DIR"
-LINKED=0
-for script in "${ANSIBLE_VENV}"/bin/*; do
-    name="$(basename "$script")"
-    # Skip the venv's own plumbing - only real entry points should go on PATH.
-    case "$name" in
-        python|python3|python3.*|activate*|pydoc*|pip|pip3|pip3.*) continue ;;
-    esac
-    [[ -x "$script" ]] || continue
-    sudo ln -sf "$script" "${UV_BIN_DIR}/${name}"
-    LINKED=$((LINKED + 1))
-done
-echo "🔗 Linked ${LINKED} entry points into ${UV_BIN_DIR}"
-
-echo "⚡ Installing Ruff (Python linter and formatter)..."
-uv tool install --force ruff
+    "pyone${PYONE_VERSION_SPEC}"
 
 # ---------------------------------------------------------------------------
 # System Python packages
