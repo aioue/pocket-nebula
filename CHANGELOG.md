@@ -1,5 +1,29 @@
 # Changelog
 
+## [1.7.0](https://github.com/aioue/pocket-nebula/compare/v1.6.1...v1.7.0) (2026-12-04)
+
+
+### Features
+
+* **image:** bake static Python toolchain into pocket-nebula-base ([3de5748](https://github.com/aioue/pocket-nebula/commit/3de5748050bfe722a997675d29b576066ba8a033))
+* **image:** bake static Python toolchain into pocket-nebula-base ([dab4781](https://github.com/aioue/pocket-nebula/commit/dab478196bbd875e2090879881ae7c96436c772f))
+
+
+### Dependencies
+
+* bump astral-sh/uv ([#30](https://github.com/aioue/pocket-nebula/issues/30)) ([038af92](https://github.com/aioue/pocket-nebula/commit/038af92c565d0939de52734c3c4bb6463b89d269))
+* bump astral-sh/uv ([#31](https://github.com/aioue/pocket-nebula/issues/31)) ([376c837](https://github.com/aioue/pocket-nebula/commit/376c837600fe1e482c38f2984116bb9ae481f127))
+* bump astral-sh/uv ([#32](https://github.com/aioue/pocket-nebula/issues/32)) ([9eb907e](https://github.com/aioue/pocket-nebula/commit/9eb907ee9e279911df5c369c524464a22327c467))
+* bump astral-sh/uv ([#33](https://github.com/aioue/pocket-nebula/issues/33)) ([942d281](https://github.com/aioue/pocket-nebula/commit/942d2819d989404808713f7b7a05facf6fb2d84c))
+* bump astral-sh/uv ([#34](https://github.com/aioue/pocket-nebula/issues/34)) ([a7bb63f](https://github.com/aioue/pocket-nebula/commit/a7bb63f112b64946b00f7d37862bcb91521f2eea))
+* bump astral-sh/uv ([#35](https://github.com/aioue/pocket-nebula/issues/35)) ([2025f0f](https://github.com/aioue/pocket-nebula/commit/2025f0fb6334fd367de861a4fb21444398e61680))
+* bump astral-sh/uv ([#36](https://github.com/aioue/pocket-nebula/issues/36)) ([eae7d97](https://github.com/aioue/pocket-nebula/commit/eae7d9766309f56451cff9aac670899811983ecd))
+* bump astral-sh/uv ([#37](https://github.com/aioue/pocket-nebula/issues/37)) ([6f05ffd](https://github.com/aioue/pocket-nebula/commit/6f05ffd354b3b6ba5e5af3491d3b414b4452251b))
+* bump astral-sh/uv ([#38](https://github.com/aioue/pocket-nebula/issues/38)) ([b07cf50](https://github.com/aioue/pocket-nebula/commit/b07cf50d0d70c36259f036150cd9d7c513597eff))
+* bump astral-sh/uv ([#39](https://github.com/aioue/pocket-nebula/issues/39)) ([9335f47](https://github.com/aioue/pocket-nebula/commit/9335f4791d742edcc081d8bdb93bb9156e923189))
+* bump astral-sh/uv ([#40](https://github.com/aioue/pocket-nebula/issues/40)) ([8e4216c](https://github.com/aioue/pocket-nebula/commit/8e4216c2640539b028aeb0679e33f4f27b6d8c1f))
+* bump astral-sh/uv ([#41](https://github.com/aioue/pocket-nebula/issues/41)) ([4029837](https://github.com/aioue/pocket-nebula/commit/4029837be4b7a86d6d6567ba731c2a34c22dba79))
+
 ## [1.6.1](https://github.com/aioue/pocket-nebula/compare/v1.6.0...v1.6.1) (2026-09-07)
 
 
