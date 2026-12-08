@@ -17,6 +17,10 @@
 	"build": {
 		// Path is relative to the devcontainer.json file.
 		"dockerfile": "Dockerfile",
+		// Always fetch the current :v1 base image. docker build otherwise reuses
+		// the locally cached one indefinitely ("Rebuild Without Cache" included),
+		// so shared fixes would never arrive. Costs a registry check per build.
+		"options": ["--pull"],
 		"args": {
 			// set vscode devcontainer arg for Dockerfile validation
 			"vscodedevcontainer": "true"

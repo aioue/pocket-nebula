@@ -98,8 +98,9 @@ if collisions:
     notes.append("containerEnv overrides the base image (last value wins): "
                  + ", ".join(sorted(collisions)))
 
-# Only say "remove" when the RUNNING image really has the bake. An ordinary
-# rebuild reuses a locally cached pre-bake :v1 image, and removing the features
+# Only say "remove" when the RUNNING image really has the bake. A rebuild
+# without --pull (even "without cache") reuses a locally cached pre-bake :v1
+# image, and removing the features
 # there takes /usr/local/py-utils/bin off PATH and loses gh. The Dockerfile COPYs
 # the toolchain script to this path in the bake layer, so it marks a baked image.
 BAKED = os.path.exists("/usr/local/bin/pocket-nebula-install-static-toolchain.sh")
@@ -115,6 +116,14 @@ for feat in (cfg.get("features") or {}):
         else:
             rebuild_first.append(feat)
 
+# docker build reuses whatever :v1 is cached locally unless it is told to pull,
+# and "Rebuild without cache" does not pull either. Without --pull a consumer
+# silently stays on an old base image, so a floating :v1 only floats with it.
+build = cfg.get("build") or {}
+build_opts = build.get("options") or []
+missing_pull = bool(build.get("dockerfile")) and not any(
+    o == "--pull" or o.startswith("--pull=") for o in build_opts)
+
 # Mounts concatenate, so only an exact re-declaration of a shared target is drift.
 for mount in cfg.get("mounts", []) or []:
     spec = mount if isinstance(mount, str) else ",".join(
@@ -123,7 +132,7 @@ for mount in cfg.get("mounts", []) or []:
         if part.startswith("target=") and part[len("target="):] in IMAGE_MOUNT_TARGETS:
             notes.append(f"mount re-declares a base image target: {part[len('target='):]}")
 
-if notes or rebuild_first:
+if notes or rebuild_first or missing_pull:
     print("⚠️  devcontainer drift notes (warnings only, nothing is broken):")
 
 if notes:
@@ -135,6 +144,12 @@ if notes:
 if rebuild_first:
     print("   • the running base image predates the toolchain bake, so these features")
     print("     are still needed for now: " + ", ".join(rebuild_first))
-    print("   Rebuild without cache to pull a current ghcr.io/aioue/pocket-nebula-base:v1,")
+    print("   Pull a current ghcr.io/aioue/pocket-nebula-base:v1 (see below) and rebuild,")
     print("   then remove them from devcontainer.json.")
+
+if missing_pull or rebuild_first:
+    if missing_pull:
+        print('   • build.options has no "--pull", so rebuilds reuse the locally cached')
+        print('     base image and never pick up a new :v1. Add "options": ["--pull"] to build.')
+    print("   One-off fix: docker pull ghcr.io/aioue/pocket-nebula-base:v1 on the host, then rebuild.")
 PY
