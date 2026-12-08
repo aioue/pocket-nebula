@@ -289,8 +289,8 @@ ENVEOF
     fi
 
     # Wire credentials into /etc/profile.d/ so all login shells source them, even
-    # after a devcontainer feature (Python, github-cli, etc.) regenerates ~/.bashrc
-    # and drops any appended block. /etc/profile.d/ is never touched by features.
+    # after the editor or a devcontainer feature regenerates ~/.bashrc and drops
+    # any appended block. /etc/profile.d/ is never touched by either.
     # The guard keeps the file idempotent across repeated setup runs.
     PROFILE_D_HOOK="/etc/profile.d/opennebula.sh"
     if ! grep -q 'opennebula/env.sh' "$PROFILE_D_HOOK" 2>/dev/null; then
@@ -431,13 +431,22 @@ fi
 
 ANSIBLE_VENV="/usr/local/ansible-venv"
 SYSTEM_PYTHON="/usr/bin/python3"
+# Defined before the fallback gate below, which checks for files in it.
 UV_BIN_DIR="${UV_TOOL_BIN_DIR:-/usr/local/py-utils/bin}"
 
 # A base image built before the bake layer has no venv. Build the same toolchain
 # now (the slow path this layer exists to avoid) rather than failing, so a repo
 # whose vendored common/ is newer than its base image still comes up.
 # Remove once every consumer's :v1 base image includes the bake layer.
-if [[ ! -x "${ANSIBLE_VENV}/bin/ansible" ]]; then
+#
+# The gate checks for the LAST things install-static-toolchain.sh creates (ruff,
+# and the ansible-galaxy link), not just the venv's ansible, which exists
+# midway through. Otherwise a fallback that failed after the venv was built
+# would never be repaired on the next run. The script is idempotent, so running
+# it again over a partial install is safe.
+if [[ ! -x "${ANSIBLE_VENV}/bin/ansible" \
+      || ! -x "${UV_BIN_DIR}/ruff" \
+      || ! -x "${UV_BIN_DIR}/ansible-galaxy" ]]; then
     echo "⚠️  Static toolchain not baked in base image; installing at container create (slow path)..."
     echo "   Rebuild without cache to pull a newer ghcr.io/aioue/pocket-nebula-base:v1."
     "${COMMON_DIR}/install-static-toolchain.sh"
@@ -478,6 +487,17 @@ else
     echo "❌ PyONE auto-detection failed and no PYONE_VERSION_FALLBACK set in site.env."
     echo "   Set PYONE_VERSION_FALLBACK (e.g. '~=7.4.0') or fix connectivity to the server."
     exit 1
+fi
+
+# On Linux hosts the devcontainer tooling's updateRemoteUserUID remaps vscode's
+# UID to the host user's when the container is created. The image's
+# `chown -R vscode` ran before that, so the venv still belongs to the old UID and
+# uv fails with EACCES writing pyone into it. Re-own it only when it is not ours:
+# -O is a single stat, whereas chown -R walks the whole venv. macOS hosts keep
+# the image's UID, so they skip this.
+if [[ ! -O "$ANSIBLE_VENV" ]]; then
+    echo "🔑 ${ANSIBLE_VENV} is not owned by $(id -un) (UID remapped at create); fixing ownership..."
+    sudo chown -R "$(id -u):$(id -g)" "$ANSIBLE_VENV"
 fi
 
 echo "💎 Installing pyone${PYONE_VERSION_SPEC} into the shared Ansible venv..."
@@ -535,8 +555,15 @@ fi
 
 # Install system-wide in container (handles both version specifiers and exact versions)
 # --no-document skips ri/rdoc generation (saves ~7s, docs not needed in devcontainer)
-echo "💎 Installing opennebula-cli version: $CLI_VERSION_SPEC"
-sudo gem install opennebula-cli -v "$CLI_VERSION_SPEC" --no-document
+# `gem list -i` checks locally (no network) whether an installed gem already
+# satisfies the spec, so a rerun of setup.sh in the same container skips the
+# install. A fresh container has no gem yet and always installs.
+if gem list -i opennebula-cli -v "$CLI_VERSION_SPEC" >/dev/null 2>&1; then
+    echo "💎 opennebula-cli already satisfies $CLI_VERSION_SPEC; skipping install"
+else
+    echo "💎 Installing opennebula-cli version: $CLI_VERSION_SPEC"
+    sudo gem install opennebula-cli -v "$CLI_VERSION_SPEC" --no-document
+fi
 
 # ---------------------------------------------------------------------------
 # OpenNebula CLI compatibility stubs (legacy gems only)

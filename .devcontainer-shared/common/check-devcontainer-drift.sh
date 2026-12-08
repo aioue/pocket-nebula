@@ -45,7 +45,7 @@ fi
 command -v python3 >/dev/null 2>&1 || exit 0
 
 python3 - "$CONFIG" <<'PY' || true
-import json, re, sys
+import json, os, re, sys
 
 # devcontainer.json is JSONC: strip // and /* */ comments and trailing commas.
 # Naive but adequate - it only has to survive our own hand-written files.
@@ -98,10 +98,22 @@ if collisions:
     notes.append("containerEnv overrides the base image (last value wins): "
                  + ", ".join(sorted(collisions)))
 
+# Only say "remove" when the RUNNING image really has the bake. An ordinary
+# rebuild reuses a locally cached pre-bake :v1 image, and removing the features
+# there takes /usr/local/py-utils/bin off PATH and loses gh. The Dockerfile COPYs
+# the toolchain script to this path in the bake layer, so it marks a baked image.
+BAKED = os.path.exists("/usr/local/bin/pocket-nebula-install-static-toolchain.sh")
+# Exact feature ids only, so e.g. a hypothetical python-foo feature is not matched.
+BAKED_FEATURE = re.compile(r"/features/(python|github-cli)(:|@|$)")
+rebuild_first = []
+
 for feat in (cfg.get("features") or {}):
-    if "/features/python" in feat or "/features/github-cli" in feat:
-        notes.append("feature baked into pocket-nebula-base - remove from devcontainer.json: "
-                     + feat)
+    if BAKED_FEATURE.search(feat):
+        if BAKED:
+            notes.append("feature baked into pocket-nebula-base - remove from devcontainer.json: "
+                         + feat)
+        else:
+            rebuild_first.append(feat)
 
 # Mounts concatenate, so only an exact re-declaration of a shared target is drift.
 for mount in cfg.get("mounts", []) or []:
@@ -111,10 +123,18 @@ for mount in cfg.get("mounts", []) or []:
         if part.startswith("target=") and part[len("target="):] in IMAGE_MOUNT_TARGETS:
             notes.append(f"mount re-declares a base image target: {part[len('target='):]}")
 
-if notes:
+if notes or rebuild_first:
     print("⚠️  devcontainer drift notes (warnings only, nothing is broken):")
+
+if notes:
     for n in notes:
         print(f"   • {n}")
     print("   These duplicate what the base image already provides, so they will")
     print("   silently stop tracking it. Remove them unless the override is deliberate.")
+
+if rebuild_first:
+    print("   • the running base image predates the toolchain bake, so these features")
+    print("     are still needed for now: " + ", ".join(rebuild_first))
+    print("   Rebuild without cache to pull a current ghcr.io/aioue/pocket-nebula-base:v1,")
+    print("   then remove them from devcontainer.json.")
 PY

@@ -1,7 +1,7 @@
 #!/bin/bash
 # Install bash tab-completion for Ansible and other CLIs used in this devcontainer.
-# Writes scripts to /etc/bash_completion.d/ so completions survive devcontainer
-# feature regeneration of ~/.bashrc (same pattern as /etc/profile.d/opennebula.sh).
+# Writes scripts to /etc/bash_completion.d/ so completions survive editor
+# regeneration of ~/.bashrc (same pattern as /etc/profile.d/opennebula.sh).
 set -e
 
 COMPLETION_DIR="/etc/bash_completion.d"
@@ -50,7 +50,9 @@ for cmd in "${ANSIBLE_COMMANDS[@]}"; do
     _install_argcomplete "$cmd"
 done
 
-# pipx is optional; skip quietly when the base image was built without it.
+# pipx is not in the base image. It exists only while a consumer still declares
+# the devcontainer python feature, so this is transitional and is skipped
+# quietly otherwise.
 _install_argcomplete pipx
 
 # Ruff ships its own completion generator (uv tool install, not in apt bash-completion)

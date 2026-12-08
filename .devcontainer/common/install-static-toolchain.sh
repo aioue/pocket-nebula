@@ -14,10 +14,14 @@ set -euo pipefail
 SYSTEM_PYTHON="/usr/bin/python3"
 ANSIBLE_VENV="/usr/local/ansible-venv"
 UV_BIN_DIR="${UV_TOOL_BIN_DIR:-/usr/local/py-utils/bin}"
-UV_TOOL_DIR="${UV_TOOL_DIR:-/usr/local/uv-tools}"
+# UV_TOOL_DIR is used only when the environment already sets it. The baked image
+# sets it with Dockerfile ENV, so ruff's tool environment lives outside /root and
+# every shell agrees on it. An older image does not, and defaulting it here alone
+# would install ruff somewhere a later interactive `uv tool list` or
+# `uv tool upgrade` cannot see; left unset, uv uses its own default instead.
+UV_TOOL_DIR="${UV_TOOL_DIR:-}"
 
 export UV_TOOL_BIN_DIR="$UV_BIN_DIR"
-export UV_TOOL_DIR
 export UV_LINK_MODE="${UV_LINK_MODE:-copy}"
 export UV_NO_PROGRESS="${UV_NO_PROGRESS:-1}"
 
@@ -43,10 +47,12 @@ if [[ ! -x "$SYSTEM_PYTHON" ]]; then
 fi
 
 echo "Installing static toolchain (${SYSTEM_PYTHON})..."
-_run mkdir -p "$ANSIBLE_VENV" "$UV_BIN_DIR" "$UV_TOOL_DIR"
+# ${UV_TOOL_DIR:+...} expands to nothing when UV_TOOL_DIR is unset (see above),
+# so uv's default tool directory is never created or re-owned here.
+_run mkdir -p "$ANSIBLE_VENV" "$UV_BIN_DIR" ${UV_TOOL_DIR:+"$UV_TOOL_DIR"}
 if [[ "$(id -u)" -ne 0 ]]; then
     # setup.sh fallback: sudo mkdir leaves root-owned parents; uv needs write access.
-    _run chown -R "$(id -u):$(id -g)" "$ANSIBLE_VENV" "$UV_BIN_DIR" "$UV_TOOL_DIR"
+    _run chown -R "$(id -u):$(id -g)" "$ANSIBLE_VENV" "$UV_BIN_DIR" ${UV_TOOL_DIR:+"$UV_TOOL_DIR"}
 fi
 
 # Build the venv on the SYSTEM interpreter, explicitly. Left to its own devices
@@ -68,9 +74,10 @@ uv pip install --python "${ANSIBLE_VENV}/bin/python" --python-preference only-sy
     pytest \
     pilfer
 
-# uv installs into the venv but does not put its console scripts on PATH the way
-# `pipx install` did. Symlink them into UV_TOOL_BIN_DIR so ansible, ansible-lint,
-# ansible-playbook and friends stay available exactly as before.
+# `uv pip install` puts console scripts in the venv's bin/ only, not on PATH
+# (unlike `uv tool install`). Symlink them into UV_TOOL_BIN_DIR, which the image
+# puts on PATH, so ansible, ansible-lint, ansible-playbook and friends can be run
+# without activating the venv.
 echo "Linking Ansible entry points into ${UV_BIN_DIR}..."
 linked=0
 for script in "${ANSIBLE_VENV}"/bin/*; do
