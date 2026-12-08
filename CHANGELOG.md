@@ -1,5 +1,17 @@
 # Changelog
 
+## [1.7.1](https://github.com/aioue/pocket-nebula/compare/v1.7.0...v1.7.1) (2026-12-08)
+
+
+### Bug Fixes
+
+* **dependabot:** docker cooldown takes default-days only ([#48](https://github.com/aioue/pocket-nebula/issues/48)) ([382a036](https://github.com/aioue/pocket-nebula/commit/382a036954ac027661e0417524aef4f3f7f959b0))
+
+
+### Dependencies
+
+* bump astral-sh/uv ([#43](https://github.com/aioue/pocket-nebula/issues/43)) ([0288dc2](https://github.com/aioue/pocket-nebula/commit/0288dc238a2993fa40c8e79cc58f9ffbe45f80ee))
+
 ## [1.7.0](https://github.com/aioue/pocket-nebula/compare/v1.6.1...v1.7.0) (2026-12-04)
 
 
