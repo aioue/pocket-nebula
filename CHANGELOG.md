@@ -1,5 +1,12 @@
 # Changelog
 
+## [1.7.3](https://github.com/aioue/pocket-nebula/compare/v1.7.2...v1.7.3) (2026-12-08)
+
+
+### Bug Fixes
+
+* **devcontainer:** pull the base image on every build ([#51](https://github.com/aioue/pocket-nebula/issues/51)) ([1afc59e](https://github.com/aioue/pocket-nebula/commit/1afc59e1befac45437379e8dfdd8864e16d022c1))
+
 ## [1.7.2](https://github.com/aioue/pocket-nebula/compare/v1.7.1...v1.7.2) (2026-12-08)
 
 
