@@ -26,8 +26,6 @@ updates:
     # images and tools are pulled within that window. Security updates ignore it.
     cooldown:
       default-days: 7
-      semver-patch-days: 3
-      semver-major-days: 14
     commit-message:
       prefix: deps
     labels:
