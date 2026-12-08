@@ -109,11 +109,19 @@ jobs:
           # A parked run reports status=completed with conclusion=action_required,
           # NOT status=action_required - so filtering on status finds nothing.
           # Query unfiltered and select on either field.
-          runs=$(gh api "/repos/${REPO}/actions/runs?head_sha=${SHA}" \
-                   --jq '.workflow_runs[]
-                         | select(.status == "action_required"
-                                  or .conclusion == "action_required")
-                         | .id' 2>/dev/null || true)
+          #
+          # The PR's runs appear a few seconds after the PR itself (on
+          # 2026-12-08 the lookup ran 5s too early and found none, leaving the
+          # release PR parked), so wait until the head commit has runs.
+          runs=""
+          for attempt in $(seq 1 12); do
+            all=$(gh api "/repos/${REPO}/actions/runs?head_sha=${SHA}" \
+                    --jq '.workflow_runs[] | "\(.id) \(.status) \(.conclusion)"' 2>/dev/null || true)
+            runs=$(awk '$2 == "action_required" || $3 == "action_required" {print $1}' <<<"$all")
+            [[ -n "$all" ]] && break
+            echo "No runs on ${SHA} yet (attempt ${attempt}); waiting..."
+            sleep 5
+          done
           for id in $runs; do
             echo "Approving queued run ${id}"
             gh api -X POST "/repos/${REPO}/actions/runs/${id}/approve" >/dev/null || true
