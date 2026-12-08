@@ -125,7 +125,11 @@ installs server-matched pieces:
 
 Do **not** re-declare `ghcr.io/devcontainers/features/python` or
 `github-cli` in consumer `devcontainer.json` - they are redundant and
-`check-devcontainer-drift.sh` warns if present.
+`check-devcontainer-drift.sh` warns if present. An existing consumer must
+rebuild without cache **before** removing them: an ordinary rebuild reuses the
+locally cached pre-bake `:v1`, where removing them drops
+`/usr/local/py-utils/bin` from `PATH` and loses `gh`. The drift check says which
+case applies to the running image.
 
 - Do **not** put `PATH` in the base image's `containerEnv` metadata. It is passed
   to `docker run -e` literally, so `${PATH}` is not expanded and the entrypoint

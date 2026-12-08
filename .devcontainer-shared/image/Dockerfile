@@ -59,9 +59,27 @@ SHELL ["/bin/bash", "-o", "pipefail", "-c"]
 # absence of `apt-get clean` and the /var/lib/apt/lists removal: with a cache
 # mount those paths are not part of the image layer, so cleaning them would only
 # discard the cache that makes the next build fast.
+#
+# Disabling docker-clean and writing keep-cache is Docker's documented cache-mount
+# pattern (https://docs.docker.com/reference/dockerfile/#example-cache-apt-packages).
+# That example leaves the change in place, which is fine for a final image but not
+# for a base image: the config would persist into every downstream image, whose
+# own `apt-get install` usually has no cache mount, so their .debs would stay in
+# their layers. So docker-clean is moved aside rather than deleted, and both
+# changes are undone at the end of this RUN. The cache trick then applies only
+# inside this build. The `if` keeps it safe if the parent image ever stops
+# shipping docker-clean.
+#
+# The GitHub CLI apt source and its keyring are removed again once gh is
+# installed. Left in place, every downstream `apt-get update` would depend on
+# cli.github.com being reachable and on that signing key staying valid, for a
+# package nobody upgrades through apt inside a devcontainer. The old github-cli
+# feature also removed its source after install.
 RUN --mount=type=cache,target=/var/cache/apt,sharing=locked \
     --mount=type=cache,target=/var/lib/apt/lists,sharing=locked \
-    rm -f /etc/apt/apt.conf.d/docker-clean \
+    if [ -f /etc/apt/apt.conf.d/docker-clean ]; then \
+        mv /etc/apt/apt.conf.d/docker-clean /etc/apt/docker-clean.pocket-nebula-saved; \
+    fi \
     && echo 'Binary::apt::APT::Keep-Downloaded-Packages "true";' > /etc/apt/apt.conf.d/keep-cache \
     && install -d -m 0755 /etc/apt/keyrings \
     && curl -fsSL https://cli.github.com/packages/githubcli-archive-keyring.gpg \
@@ -90,6 +108,12 @@ RUN --mount=type=cache,target=/var/cache/apt,sharing=locked \
         shellcheck \
         virtualenv \
         xxd \
+    && rm -f /etc/apt/sources.list.d/github-cli.list \
+        /etc/apt/keyrings/githubcli-archive-keyring.gpg \
+    && rm -f /etc/apt/apt.conf.d/keep-cache \
+    && if [ -f /etc/apt/docker-clean.pocket-nebula-saved ]; then \
+        mv /etc/apt/docker-clean.pocket-nebula-saved /etc/apt/apt.conf.d/docker-clean; \
+    fi \
     && rm -rf /tmp/* /var/tmp/*
 
 # uv - a drop-in pip/pipx replacement that resolves and installs an order of
@@ -131,10 +155,15 @@ RUN mkdir -p /usr/local/py-utils/bin /usr/local/uv-tools \
 #
 # The build context is .devcontainer-shared (not image/) so this script is the
 # same file that setup.sh runs as its fallback on an older base image.
+#
+# UV_COMPILE_BYTECODE=1 makes uv write .pyc files at install time, so the image
+# ships them and a new container does not spend its first ansible run compiling
+# the whole of ansible-core. It is set on this RUN only, not in the script, so
+# the setup.sh fallback stays as fast as it can be.
 COPY common/install-static-toolchain.sh /usr/local/bin/pocket-nebula-install-static-toolchain.sh
 RUN --mount=type=cache,target=/root/.cache/uv,sharing=locked \
     chmod +x /usr/local/bin/pocket-nebula-install-static-toolchain.sh \
-    && pocket-nebula-install-static-toolchain.sh \
+    && UV_COMPILE_BYTECODE=1 pocket-nebula-install-static-toolchain.sh \
     && chown -R ${USERNAME} /usr/local/ansible-venv /usr/local/py-utils /usr/local/uv-tools
 
 # Shell environment and persistent bash history.
@@ -145,9 +174,11 @@ RUN --mount=type=cache,target=/root/.cache/uv,sharing=locked \
 # files, so an agent's command stream does not pollute the history you page
 # through by hand, and vice versa.
 #
-# Note: pipx tab-completion is deliberately NOT wired into .bashrc here. It is
+# Note: tab-completion (Ansible, ruff, and pipx only where a consumer still
+# declares the python feature) is deliberately NOT wired into .bashrc here. It is
 # installed to /etc/bash_completion.d/ by common/shell-completions.sh instead,
-# because devcontainer feature layers and some editors regenerate ~/.bashrc.
+# because some editors, and any devcontainer feature a consumer still declares,
+# regenerate ~/.bashrc.
 RUN <<SHELL
 set -euo pipefail
 mkdir -p ${USER_HOME_PATH}/.one
