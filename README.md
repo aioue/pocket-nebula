@@ -199,8 +199,8 @@ skipped when already in sync; a branch name is re-fetched on every container sta
 
 Commits follow [Conventional Commits](https://www.conventionalcommits.org/). `release-please`
 maintains a release PR with a generated `CHANGELOG.md`; merging it tags a release, which publishes
-a new base image and moves the `:v1` tag. Dependabot keeps the base image and actions current and
-auto-merges everything except major bumps.
+a new base image and moves the `:v1` tag. Dependabot keeps the base image and actions current, and
+`bot-pr-merge.yml` merges everything except major bumps, then the release PR once its checks pass.
 
 So the full chain is hands-free:
 

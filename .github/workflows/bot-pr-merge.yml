@@ -1,0 +1,41 @@
+# Hands-free merging of PRs opened by trusted GitHub automation, using the
+# shared workflow in https://github.com/aioue/.github.
+#
+#   dependabot[bot]      version and security updates. Minor and patch merge
+#                        once every check passes. Majors stay for review: every
+#                        consumer repo rebuilds onto this image, so a breaking
+#                        change to the devcontainer base or to uv should be
+#                        looked at by someone.
+#   github-actions[bot]  release-please's `chore(main): release X.Y.Z` PR, which
+#                        only bumps a version and regenerates CHANGELOG.md.
+#
+# Copilot Autofix PRs, if enabled later, come from another actor and are not
+# merged: they change source code rather than a pinned version.
+#
+# GITHUB_TOKEN merges raise no push event, so after each merge this starts
+# release.yml (release-please then folds the bump into the release PR, or tags
+# and publishes once the release PR itself has merged) and validate.yml on main.
+name: Bot PR merge
+
+on:
+  workflow_run:
+    workflows: [validate]
+    types: [completed]
+
+permissions: {}
+
+jobs:
+  merge:
+    if: >-
+      github.event.workflow_run.conclusion == 'success' &&
+      github.event.workflow_run.head_branch != github.event.repository.default_branch
+    permissions:
+      actions: write
+      contents: write
+      pull-requests: write
+      checks: read
+      statuses: read
+    uses: aioue/.github/.github/workflows/bot-pr-merge.yml@main
+    with:
+      dispatch: release.yml validate.yml
+      release-branch-prefix: release-please--
