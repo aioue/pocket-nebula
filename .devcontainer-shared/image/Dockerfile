@@ -5,7 +5,9 @@
 # Published to ghcr.io/aioue/pocket-nebula-base and consumed by each project's
 # thin .devcontainer/Dockerfile via `FROM ghcr.io/aioue/pocket-nebula-base:v1`.
 # Consumers pin the MAJOR tag so an ordinary rebuild picks up shared fixes with
-# no file edit; breaking changes get a new major tag.
+# no file edit; breaking changes get a new major tag. That relies on consumers
+# building with "--pull" (devcontainer.json build.options): without it docker
+# reuses the locally cached :v1 indefinitely, even on a rebuild without cache.
 #
 # The devcontainer.metadata LABEL at the bottom is what makes this behave like
 # the `extends` that devcontainer.json still does not have (devcontainers/spec#22).

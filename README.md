@@ -145,7 +145,8 @@ To have your own repo consume this shared layer:
 3. Copy the templates from `.devcontainer-shared/templates/` to `.devcontainer/` and edit `site.env`.
 4. Point `.devcontainer/Dockerfile` at `FROM ghcr.io/aioue/pocket-nebula-base:v1`.
 5. In `devcontainer.json`, set `"initializeCommand": ".devcontainer/sync-common.sh"` and keep only
-   `name`, `build` and `runArgs` - everything else comes from the image. Do **not** add the
+   `name`, `build` and `runArgs` - everything else comes from the image. Give `build`
+   `"options": ["--pull"]` (see [Version pinning](#version-pinning)). Do **not** add the
    `python` or `github-cli` devcontainer features; they are baked into the base image.
 
 Run a rebuild and `.devcontainer/common/` is populated. Commit it: it is vendored deliberately, so
@@ -155,6 +156,12 @@ a fresh clone works with no extra steps and no network.
 
 Consumers pin the **major** image tag (`:v1`), so ordinary rebuilds pick up fixes with no file
 edit. A breaking change gets a new major tag, which every consumer must adopt explicitly.
+
+This only works with `"build": { "options": ["--pull"] }` in `devcontainer.json`. Without it
+`docker build` reuses whatever `:v1` is already cached on the host, and "Rebuild Without Cache"
+does not fetch a newer `FROM` image either, so a consumer can sit on an old base image
+indefinitely. With it, a rebuild needs `ghcr.io` to be reachable.
+`check-devcontainer-drift.sh` warns when `--pull` is missing.
 
 `common.ref` is separate, and controls the scripts. A tag or SHA is treated as immutable and
 skipped when already in sync; a branch name is re-fetched on every container start.

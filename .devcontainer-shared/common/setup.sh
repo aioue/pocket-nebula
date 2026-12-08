@@ -448,7 +448,10 @@ if [[ ! -x "${ANSIBLE_VENV}/bin/ansible" \
       || ! -x "${UV_BIN_DIR}/ruff" \
       || ! -x "${UV_BIN_DIR}/ansible-galaxy" ]]; then
     echo "⚠️  Static toolchain not baked in base image; installing at container create (slow path)..."
-    echo "   Rebuild without cache to pull a newer ghcr.io/aioue/pocket-nebula-base:v1."
+    # "Rebuild without cache" does NOT fetch a newer FROM image; docker build
+    # reuses the local :v1 unless it is pulled (build.options "--pull").
+    echo "   The local ghcr.io/aioue/pocket-nebula-base:v1 is stale; rebuilding without cache does not refresh it."
+    echo "   Add \"--pull\" to build.options in devcontainer.json, or run 'docker pull ghcr.io/aioue/pocket-nebula-base:v1' on the host, then rebuild."
     "${COMMON_DIR}/install-static-toolchain.sh"
 fi
 # The new image puts UV_BIN_DIR on PATH with Dockerfile ENV. An older image only
