@@ -61,18 +61,21 @@ jobs:
       #
       # This job DOES run (it is triggered by the push to main, or dispatched
       # by bot-pr-merge.yml), so it is the one place able to release them.
-      # Approving the queued runs lets the checks execute; once validate passes,
-      # bot-pr-merge.yml merges the PR and starts this workflow again, which
-      # tags the release and publishes the image.
+      # Approving the queued runs lets the checks execute. They still have to
+      # pass: this job waits for them, merges the PR, and starts this workflow
+      # again, and that run tags the release and publishes the image.
       #
-      # Native auto-merge is deliberately not used: its GITHUB_TOKEN merge would
-      # raise no push, so nothing would tag the release until the next human push.
+      # Nothing else can take those last steps. Approved runs and GITHUB_TOKEN
+      # merges raise no further events (no workflow_run for bot-pr-merge.yml, no
+      # push for this workflow); only a workflow_dispatch gets through. Native
+      # auto-merge would merge without the dispatch, so the release would wait
+      # for the next human push.
       #
       # The alternative is a PAT or GitHub App token for release-please, which
       # would make its PRs behave like anyone else's. That is the documented fix,
       # and worth switching to if this needs to do much more - but it means a
       # credential to create, store and rotate.
-      - name: Unblock the release PR
+      - name: Unblock and merge the release PR
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
@@ -127,6 +130,34 @@ jobs:
             echo "Approving queued run ${id}"
             gh api -X POST "/repos/${REPO}/actions/runs/${id}/approve" >/dev/null || true
           done
+
+          # validate takes about three minutes. Give up after 15 and leave the
+          # PR to the next run of this workflow.
+          deadline=$(( SECONDS + 900 ))
+          while :; do
+            checks=$(gh api --paginate "/repos/${REPO}/commits/${SHA}/check-runs?per_page=100" \
+                       --jq '.check_runs[] | "\(.status) \(.conclusion) \(.name)"')
+            if [[ -n "$checks" ]] && ! grep -qv '^completed ' <<<"$checks"; then
+              break
+            fi
+            if (( SECONDS > deadline )); then
+              echo "Release PR checks are still running; leaving #${PR} for the next run."
+              exit 0
+            fi
+            sleep 20
+          done
+          if grep -vqE '^completed (success|neutral|skipped) ' <<<"$checks"; then
+            echo "::error::Release PR #${PR} checks did not pass:"
+            grep -vE '^completed (success|neutral|skipped) ' <<<"$checks"
+            exit 1
+          fi
+          # sha pins the merge to the commit whose checks were read above.
+          gh api -X PUT "/repos/${REPO}/pulls/${PR}/merge" \
+            -f sha="$SHA" -f merge_method=squash >/dev/null
+          echo "Merged release PR #${PR}; starting release.yml to tag and publish."
+          echo "Merged release PR #${PR}" >> "$GITHUB_STEP_SUMMARY"
+          # Queues behind this run (concurrency group release-please).
+          gh api -X POST "/repos/${REPO}/actions/workflows/release.yml/dispatches" -f ref=main
 
   # Publish the image for the tag release-please just created.
   #
