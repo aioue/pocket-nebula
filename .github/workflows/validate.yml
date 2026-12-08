@@ -77,6 +77,29 @@ jobs:
       - name: Dockerfile builds
         run: docker build -q -t validate-base:ci -f .devcontainer-shared/image/Dockerfile .devcontainer-shared
 
+      # A clean build is not enough: the toolchain has to work for the user the
+      # devcontainer actually runs as. This catches a missing entry point, a venv
+      # left root-owned (setup.sh's pyone install would fail with EACCES), and apt
+      # config that should not leak into downstream images.
+      - name: Baked toolchain works for the vscode user
+        run: |
+          docker run --rm --user vscode validate-base:ci bash -euo pipefail -c '
+            # One name per call: `command -v a b c` can succeed with an earlier name missing.
+            for cmd in ansible ansible-lint ansible-galaxy ruff pilfer gh register-python-argcomplete; do
+              command -v "$cmd" || { echo "::error::$cmd not on PATH for vscode"; exit 1; }
+            done
+            test -w /usr/local/ansible-venv \
+              || { echo "::error::/usr/local/ansible-venv not writable by vscode"; exit 1; }
+            not_owned="$(find /usr/local/ansible-venv ! -user vscode -print -quit)"
+            test -z "$not_owned" \
+              || { echo "::error::$not_owned in the venv is not owned by vscode"; exit 1; }
+            test ! -e /etc/apt/sources.list.d/github-cli.list \
+              || { echo "::error::github-cli apt source left in the image"; exit 1; }
+            test ! -e /etc/apt/apt.conf.d/keep-cache \
+              || { echo "::error::apt keep-cache config left in the image"; exit 1; }
+            echo "toolchain OK for $(id -un)"
+          '
+
       - name: devcontainer.metadata label is valid
         run: |
           docker image inspect validate-base:ci --format '{{ json .Config.Labels }}' \
