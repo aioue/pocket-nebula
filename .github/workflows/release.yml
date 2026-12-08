@@ -55,19 +55,24 @@ jobs:
       # Unblock the standing release PR.
       #
       # GitHub raises no workflow events at all for a pull request created with
-      # the default GITHUB_TOKEN - the recursion guard again - so neither the
-      # auto-merge workflow's pull_request_target nor the PR's own checks start
-      # on their own. The checks are created but parked as action_required.
+      # the default GITHUB_TOKEN - the recursion guard again - so the PR's own
+      # checks do not start on their own. They are created but parked as
+      # action_required.
       #
-      # This job DOES run (it is triggered by the push to main), so it is the one
-      # place able to release them. Approving the queued runs lets the checks
-      # execute; they still have to pass before auto-merge will land the PR.
+      # This job DOES run (it is triggered by the push to main, or dispatched
+      # by bot-pr-merge.yml), so it is the one place able to release them.
+      # Approving the queued runs lets the checks execute; once validate passes,
+      # bot-pr-merge.yml merges the PR and starts this workflow again, which
+      # tags the release and publishes the image.
+      #
+      # Native auto-merge is deliberately not used: its GITHUB_TOKEN merge would
+      # raise no push, so nothing would tag the release until the next human push.
       #
       # The alternative is a PAT or GitHub App token for release-please, which
       # would make its PRs behave like anyone else's. That is the documented fix,
       # and worth switching to if this needs to do much more - but it means a
       # credential to create, store and rotate.
-      - name: Unblock and auto-merge the release PR
+      - name: Unblock the release PR
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
@@ -113,11 +118,6 @@ jobs:
             echo "Approving queued run ${id}"
             gh api -X POST "/repos/${REPO}/actions/runs/${id}/approve" >/dev/null || true
           done
-
-          # Auto-merge waits for the required checks, so this does not merge
-          # anything that has not passed.
-          gh pr merge --auto --squash --repo "$REPO" "$PR" || \
-            echo "Could not enable auto-merge (is it enabled on the repository?)"
 
   # Publish the image for the tag release-please just created.
   #
