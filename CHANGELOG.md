@@ -1,5 +1,12 @@
 # Changelog
 
+## [1.7.2](https://github.com/aioue/pocket-nebula/compare/v1.7.1...v1.7.2) (2026-12-08)
+
+
+### Bug Fixes
+
+* follow-ups from the static toolchain bake review ([#49](https://github.com/aioue/pocket-nebula/issues/49)) ([1f32f26](https://github.com/aioue/pocket-nebula/commit/1f32f26bfb32dea0bd2ea62444e04bb64602c841))
+
 ## [1.7.1](https://github.com/aioue/pocket-nebula/compare/v1.7.0...v1.7.1) (2026-12-08)
 
 
