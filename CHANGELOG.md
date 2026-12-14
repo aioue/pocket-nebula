@@ -1,5 +1,12 @@
 # Changelog
 
+## [1.7.4](https://github.com/aioue/pocket-nebula/compare/v1.7.3...v1.7.4) (2026-12-14)
+
+
+### Dependencies
+
+* bump astral-sh/uv ([#53](https://github.com/aioue/pocket-nebula/issues/53)) ([ec7253a](https://github.com/aioue/pocket-nebula/commit/ec7253a7fdeb07806ef41246c1bf73aea1040c3c))
+
 ## [1.7.3](https://github.com/aioue/pocket-nebula/compare/v1.7.2...v1.7.3) (2026-12-08)
 
 
